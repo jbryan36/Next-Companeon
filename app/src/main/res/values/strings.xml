@@ -1,1 +1,5 @@
-<string name="accessibility_service_description">Lee el título visible en pantalla para acelerar Stream-Next.</string>
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Next Companion</string>
+    <string name="accessibility_service_description">Lee el título visible en pantalla para acelerar Stream-Next.</string>
+</resources>
