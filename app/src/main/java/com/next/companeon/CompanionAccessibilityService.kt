@@ -25,10 +25,21 @@ class CompanionAccessibilityService : AccessibilityService() {
         private val NOISE_EXACT = setOf(
             "ver ahora", "watch now", "play", "reproducir", "temporadas", "seasons",
             "episodios", "episodes", "más información", "more info", "buscar", "search",
-            "inicio", "home", "en vivo", "live", "mi lista", "my list", "siguiente", "next"
+            "inicio", "home", "en vivo", "live", "mi lista", "my list", "siguiente", "next",
+            "stream sources", "cuenta conectada", "patrocinado", "actualizar caché",
+            "abrir ajustes de accesibilidad"
+        )
+
+        private val NOISE_CONTAINS = listOf(
+            "recomendaciones", "seguir mirando", "más vendidas", "tendencia",
+            "stream sources", "cuenta conectada", "configurar", "next companion",
+            "patrocinado", "videos recomendados", "explora contenido",
+            "películas y programas", "temporada ", "season ", "episodio ", "episode ",
+            "ajustes de accesibilidad", "actualizar caché"
         )
 
         private val YEAR_REGEX = Regex("""\b(19\d\d|20\d\d)\b""")
+        private val DURATION_REGEX = Regex("""^\d+\s*(h|min|m|s|temp\.?).*$""", RegexOption.IGNORE_CASE)
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -78,14 +89,7 @@ class CompanionAccessibilityService : AccessibilityService() {
 
         val year = texts.firstNotNullOfOrNull { YEAR_REGEX.find(it)?.value }
 
-        val title = texts.firstOrNull { candidate ->
-            val lower = candidate.lowercase().trim()
-            lower.length in 2..90 &&
-                lower !in NOISE_EXACT &&
-                !lower.startsWith("http") &&
-                !YEAR_REGEX.matches(lower) &&
-                !lower.matches(Regex("""^\d+\s*(h|min|m|s|temp\.?).*$"""))
-        } ?: return
+        val title = texts.firstOrNull { isLikelyTitle(it) }?.trim() ?: return
 
         val now = System.currentTimeMillis()
         if (title.equals(lastPublishedTitle, ignoreCase = true) && (now - lastPublishedAt) < 2_500L) {
@@ -96,6 +100,18 @@ class CompanionAccessibilityService : AccessibilityService() {
         lastPublishedTitle = title
         lastPublishedAt = now
         ScreenCacheStore.put(title, hintType, year)
+    }
+
+    private fun isLikelyTitle(candidate: String): Boolean {
+        val clean = candidate.replace('\n', ' ').replace('\r', ' ').trim()
+        val lower = clean.lowercase()
+        if (clean.length !in 2..75) return false
+        if (lower in NOISE_EXACT) return false
+        if (NOISE_CONTAINS.any { lower.contains(it) }) return false
+        if (lower.startsWith("http") || clean.startsWith("•")) return false
+        if (YEAR_REGEX.matches(lower)) return false
+        if (DURATION_REGEX.matches(lower)) return false
+        return true
     }
 
     private fun collectTexts(node: AccessibilityNodeInfo?, out: MutableList<String>, depth: Int) {
