@@ -19,7 +19,11 @@ class CompanionAccessibilityService : AccessibilityService() {
             "com.netflix.ninja",
             "com.amazon.amazonvideo.livingroom",
             "com.streamnext.tv",
-            "com.next.companion"
+            "com.next.companion",
+            "com.disney.disneyplus",
+            "com.apple.atve.androidtv.appletv",
+            "com.hulu.livingroomplus",
+            "jp.happyon.android"
         )
 
         private val NOISE_EXACT = setOf(
