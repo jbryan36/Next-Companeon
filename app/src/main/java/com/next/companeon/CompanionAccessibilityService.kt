@@ -1,0 +1,121 @@
+package com.next.companion
+
+import android.accessibilityservice.AccessibilityService
+import android.os.Handler
+import android.os.Looper
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+
+class CompanionAccessibilityService : AccessibilityService() {
+
+    companion object {
+        @Volatile
+        var isRunning: Boolean = false
+            private set
+
+        private const val DEBOUNCE_MS = 300L
+
+        private val IGNORED_PACKAGES = setOf(
+            "com.netflix.ninja",
+            "com.amazon.amazonvideo.livingroom",
+            "com.streamnext.tv",
+            "com.next.companion"
+        )
+
+        private val NOISE_EXACT = setOf(
+            "ver ahora", "watch now", "play", "reproducir", "temporadas", "seasons",
+            "episodios", "episodes", "más información", "more info", "buscar", "search",
+            "inicio", "home", "en vivo", "live", "mi lista", "my list", "siguiente", "next"
+        )
+
+        private val YEAR_REGEX = Regex("""\b(19\d\d|20\d\d)\b""")
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var pendingScan: Runnable? = null
+    private var lastPublishedTitle: String? = null
+    private var lastPublishedAt: Long = 0L
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        isRunning = true
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        val pkg = event?.packageName?.toString().orEmpty()
+        if (pkg.isBlank() || IGNORED_PACKAGES.any { pkg.startsWith(it) }) return
+
+        when (event?.eventType) {
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
+            AccessibilityEvent.TYPE_VIEW_FOCUSED -> scheduleScan()
+        }
+    }
+
+    private fun scheduleScan() {
+        pendingScan?.let { handler.removeCallbacks(it) }
+        val task = Runnable { scanCurrentWindow() }
+        pendingScan = task
+        handler.postDelayed(task, DEBOUNCE_MS)
+    }
+
+    private fun scanCurrentWindow() {
+        val root = rootInActiveWindow ?: return
+        val texts = mutableListOf<String>()
+        collectTexts(root, texts, depth = 0)
+        if (texts.isEmpty()) return
+
+        val joinedLower = texts.joinToString(" ").lowercase()
+        val hintType = when {
+            joinedLower.contains("temporada") ||
+                joinedLower.contains("episodio") ||
+                joinedLower.contains("season") ||
+                joinedLower.contains("episode") -> "series"
+            joinedLower.contains("película") ||
+                joinedLower.contains("movie") -> "movie"
+            else -> null
+        }
+
+        val year = texts.firstNotNullOfOrNull { YEAR_REGEX.find(it)?.value }
+
+        val title = texts.firstOrNull { candidate ->
+            val lower = candidate.lowercase().trim()
+            lower.length in 2..90 &&
+                lower !in NOISE_EXACT &&
+                !lower.startsWith("http") &&
+                !YEAR_REGEX.matches(lower) &&
+                !lower.matches(Regex("""^\d+\s*(h|min|m|s|temp\.?).*$"""))
+        } ?: return
+
+        val now = System.currentTimeMillis()
+        if (title.equals(lastPublishedTitle, ignoreCase = true) && (now - lastPublishedAt) < 2_500L) {
+            ScreenCacheStore.put(title, hintType, year)
+            return
+        }
+
+        lastPublishedTitle = title
+        lastPublishedAt = now
+        ScreenCacheStore.put(title, hintType, year)
+    }
+
+    private fun collectTexts(node: AccessibilityNodeInfo?, out: MutableList<String>, depth: Int) {
+        if (node == null || depth > 8 || out.size >= 40) return
+
+        node.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { out.add(it) }
+        node.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { out.add(it) }
+
+        for (i in 0 until node.childCount) {
+            collectTexts(node.getChild(i), out, depth + 1)
+        }
+    }
+
+    override fun onInterrupt() {
+        isRunning = false
+    }
+
+    override fun onDestroy() {
+        pendingScan?.let { handler.removeCallbacks(it) }
+        isRunning = false
+        super.onDestroy()
+    }
+}
