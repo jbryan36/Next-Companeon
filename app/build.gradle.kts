@@ -25,5 +25,6 @@ android {
 }
 
 dependencies {
-    // Sin dependencias externas: usa solo APIs nativas de Android
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 }
+
