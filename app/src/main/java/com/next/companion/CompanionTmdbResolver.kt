@@ -1,5 +1,6 @@
 package com.next.companion
 
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -11,33 +12,89 @@ import java.util.Locale
 
 class CompanionTmdbResolver(private val cache: CompanionMatchCache) {
 
+    companion object {
+        private const val TAG = "CompanionResolver"
+    }
+
     suspend fun resolve(
         apiKey: String,
         rawTitle: String,
         hintType: String?,
         yearHint: String?
     ): CompanionResolvedMatch = withContext(Dispatchers.IO) {
-        val cleanTitle = rawTitle.trim()
-        cache.get(cleanTitle, hintType)?.let { return@withContext it }
-
-        if (apiKey.length < 10) {
+        val cleanTitle = extractCleanTitle(rawTitle)
+        if (cleanTitle.isBlank()) {
             return@withContext CompanionResolvedMatch(
-                title = cleanTitle,
+                title = rawTitle.trim(),
                 year = yearHint.orEmpty(),
                 verified = false
             )
         }
 
-        try {
+        cache.get(cleanTitle, hintType)?.let { cached ->
+            if (cached.verified && !cached.imdbId.isNullOrBlank()) {
+                return@withContext cached
+            }
+        }
+
+        Log.d(TAG, "Resolviendo title=\"$cleanTitle\" (raw=\"$rawTitle\", hintType=$hintType)")
+
+        // 1. Intentar TMDB si hay API key configurada
+        if (apiKey.trim().length >= 10) {
+            val tmdbMatch = resolveViaTmdb(apiKey.trim(), cleanTitle, hintType, yearHint)
+            if (tmdbMatch != null && tmdbMatch.verified) {
+                cache.put(hintType, tmdbMatch)
+                Log.d(TAG, "TMDB OK -> title=${tmdbMatch.title} imdb=${tmdbMatch.imdbId} type=${tmdbMatch.mediaType}")
+                return@withContext tmdbMatch
+            }
+        }
+
+        // 2. Fallback automático a Cinemeta (no requiere API key y devuelve tt... directo)
+        val cinemetaMatch = resolveViaCinemeta(cleanTitle, hintType, yearHint)
+        if (cinemetaMatch != null && cinemetaMatch.verified) {
+            cache.put(hintType, cinemetaMatch)
+            Log.d(TAG, "Cinemeta OK -> title=${cinemetaMatch.title} imdb=${cinemetaMatch.imdbId} type=${cinemetaMatch.mediaType}")
+            return@withContext cinemetaMatch
+        }
+
+        Log.w(TAG, "No se encontró tt para \"$cleanTitle\"")
+        CompanionResolvedMatch(
+            title = cleanTitle,
+            year = yearHint.orEmpty(),
+            verified = false
+        )
+    }
+
+    private fun extractCleanTitle(raw: String): String {
+        val noise = setOf(
+            "prime video", "netflix", "disney+", "youtube", "ver ahora",
+            "watch now", "continuar viendo", "continue watching", "gratis", "free"
+        )
+        return raw
+            .split("·", "|", "\n", "•")
+            .map { it.trim() }
+            .firstOrNull { seg ->
+                seg.length >= 2 &&
+                !seg.matches(Regex("""^\d{4}$""")) &&
+                noise.none { seg.equals(it, ignoreCase = true) }
+            }
+            .orEmpty()
+    }
+
+    private fun resolveViaTmdb(
+        apiKey: String,
+        cleanTitle: String,
+        hintType: String?,
+        yearHint: String?
+    ): CompanionResolvedMatch? {
+        return try {
             val encodedQuery = URLEncoder.encode(cleanTitle, StandardCharsets.UTF_8.name())
-            val encodedKey = URLEncoder.encode(apiKey.trim(), StandardCharsets.UTF_8.name())
+            val encodedKey = URLEncoder.encode(apiKey, StandardCharsets.UTF_8.name())
             val body = httpGet(
                 "https://api.themoviedb.org/3/search/multi?api_key=$encodedKey&query=$encodedQuery&include_adult=false"
             )
-            val results = JSONObject(body).optJSONArray("results")
-            if (results == null || results.length() == 0) {
-                return@withContext CompanionResolvedMatch(title = cleanTitle, verified = false)
-            }
+            val results = JSONObject(body).optJSONArray("results") ?: return null
+            if (results.length() == 0) return null
 
             var bestObj: JSONObject? = null
             var bestScore = Int.MIN_VALUE
@@ -82,10 +139,10 @@ class CompanionTmdbResolver(private val cache: CompanionMatchCache) {
                 }
             }
 
-            val chosen = bestObj ?: return@withContext CompanionResolvedMatch(title = cleanTitle, verified = false)
+            val chosen = bestObj ?: return null
             val tmdbMedia = chosen.optString("media_type", "movie")
             val tmdbNumericId = chosen.optLong("id", -1L).toString()
-            val imdbId = fetchImdbId(encodedKey, tmdbNumericId, tmdbMedia)
+            val imdbId = fetchImdbId(encodedKey, tmdbNumericId, tmdbMedia) ?: return null
 
             val streamType = if (tmdbMedia == "tv") "series" else "movie"
             val formattedTmdbId = if (streamType == "series") "$tmdbNumericId:1:1" else tmdbNumericId
@@ -101,7 +158,7 @@ class CompanionTmdbResolver(private val cache: CompanionMatchCache) {
             }
             val year = if (dateStr.length >= 4) dateStr.substring(0, 4) else yearHint.orEmpty()
 
-            val match = CompanionResolvedMatch(
+            CompanionResolvedMatch(
                 title = resolvedTitle,
                 tmdbId = formattedTmdbId,
                 imdbId = imdbId,
@@ -109,11 +166,50 @@ class CompanionTmdbResolver(private val cache: CompanionMatchCache) {
                 year = year,
                 verified = true
             )
-            cache.put(hintType, match)
-            match
-        } catch (_: Exception) {
-            CompanionResolvedMatch(title = cleanTitle, year = yearHint.orEmpty(), verified = false)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error TMDB: ${e.message}")
+            null
         }
+    }
+
+    private fun resolveViaCinemeta(
+        cleanTitle: String,
+        hintType: String?,
+        yearHint: String?
+    ): CompanionResolvedMatch? {
+        val types = if (hintType.equals("series", true) || hintType.equals("tv", true)) {
+            listOf("series", "movie")
+        } else {
+            listOf("series", "movie")
+        }
+        val encoded = URLEncoder.encode(cleanTitle, StandardCharsets.UTF_8.name())
+
+        for (type in types) {
+            try {
+                val body = httpGet("https://v3-cinemeta.strem.io/catalog/$type/top/search=$encoded.json")
+                val metas = JSONObject(body).optJSONArray("metas") ?: continue
+                for (i in 0 until metas.length()) {
+                    val item = metas.optJSONObject(i) ?: continue
+                    val imdb = item.optString("imdb_id").ifBlank { item.optString("id") }.trim()
+                    if (imdb.matches(Regex("""tt\d+"""))) {
+                        val name = item.optString("name", cleanTitle).trim().ifBlank { cleanTitle }
+                        val releaseInfo = item.optString("releaseInfo", "")
+                        val year = if (releaseInfo.length >= 4) releaseInfo.substring(0, 4) else yearHint.orEmpty()
+                        return CompanionResolvedMatch(
+                            title = name,
+                            tmdbId = "",
+                            imdbId = imdb,
+                            mediaType = type,
+                            year = year,
+                            verified = true
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Error Cinemeta ($type): ${e.message}")
+            }
+        }
+        return null
     }
 
     private fun fetchImdbId(encodedKey: String, numericId: String, tmdbMedia: String): String? {
