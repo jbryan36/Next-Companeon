@@ -51,6 +51,15 @@ class MainActivity : Activity() {
         renderState()
     }
 
+        val parts = buildList {
+        val type = e.mediaType.ifBlank { e.hintType.orEmpty() }
+        if (type.isNotBlank()) add(type)
+    if (!e.year.isNullOrBlank()) add(e.year)
+    if (e.verified) add("✓")
+}
+val line = if (parts.isEmpty()) "• ${e.title}" else "• ${e.title} (${parts.joinToString(" · ")})"
+    
+
     override fun onResume() {
         super.onResume()
         renderState()
