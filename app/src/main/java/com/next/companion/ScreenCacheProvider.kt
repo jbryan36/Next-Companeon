@@ -14,8 +14,31 @@ class ScreenCacheProvider : ContentProvider() {
         private const val CODE_LATEST = 1
         private const val CODE_ALL = 2
 
-        private val COLUMNS = arrayOf("tmdb_id", "imdb_id", "media_type", "tmdb_verified", "title", "hint_type", "year", "last_seen_at")
+        private val COLUMNS = arrayOf(
+    "title",
+    "hint_type",
+    "year",
+    "tmdb_id",
+    "imdb_id",
+    "media_type",
+    "tmdb_verified",
+    "last_seen_at"
+)
 
+private fun MatrixCursor.addCacheRow(e: ScreenCacheEntry) {
+    addRow(
+        arrayOf(
+            e.title,
+            e.hintType,
+            e.year,
+            e.tmdbId,
+            e.imdbId,
+            e.mediaType,
+            if (e.verified) 1 else 0,
+            e.lastSeenAt
+        )
+    )
+}
         private val uriMatcher = UriMatcher(UriMatcher.NO_MATCH).apply {
             addURI(AUTHORITY, "latest", CODE_LATEST)
             addURI(AUTHORITY, "all", CODE_ALL)
@@ -32,19 +55,19 @@ class ScreenCacheProvider : ContentProvider() {
         sortOrder: String?
     ): Cursor {
         val cursor = MatrixCursor(COLUMNS)
-        when (uriMatcher.match(uri)) {
-            CODE_LATEST -> {
-                ScreenCacheStore.getLatest()?.let { e ->
-                    cursor.addRow(arrayOf(e.title, e.hintType, e.year, e.lastSeenAt))
-                }
-            }
-            CODE_ALL -> {
-                for (e in ScreenCacheStore.getAll()) {
-                    cursor.addRow(arrayOf(e.title, e.hintType, e.year, e.lastSeenAt))
-                }
-            }
+when (uriMatcher.match(uri)) {
+    CODE_LATEST -> {
+        ScreenCacheStore.getLatest()?.let { e ->
+            cursor.addCacheRow(e)
         }
-        return cursor
+    }
+    CODE_ALL -> {
+        for (e in ScreenCacheStore.getAll()) {
+            cursor.addCacheRow(e)
+        }
+    }
+}
+return cursor
     }
 
     override fun getType(uri: Uri): String? = null
