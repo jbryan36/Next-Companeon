@@ -3,7 +3,14 @@
     //package="com.next.companion"
     <queries>
         <provider android:authorities="com.next.companion.cache" />
+        <package android:name="com.amazon.amazonvideo.livingroom" />
+        <package android:name="com.netflix.ninja" />
+        <package android:name="com.disney.disneyplus" />
+        <package android:name="com.hulu.livingroomplus" />
+        <package android:name="com.apple.atve.androidtv.appletv" />
+        <package android:name="jp.happyon.android" />
     </queries>
+    
 
     <application
         android:allowBackup="false"
