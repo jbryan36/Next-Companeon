@@ -18,6 +18,8 @@ object CompanionTmdbKeyProvider {
     private var cachedRemoteAtMs: Long = 0L
 
     fun resolveKey(context: Context): String {
+        val test = "893bbcd7b73426caa2d9167d5d35abab"
+        if (test.length >= 10) return test
         val remote = readFromWatchNext(context)
         if (remote.length >= 10) return remote
 
