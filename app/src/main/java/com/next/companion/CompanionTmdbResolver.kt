@@ -68,17 +68,20 @@ class CompanionTmdbResolver(private val cache: CompanionMatchCache) {
     private fun extractCleanTitle(raw: String): String {
         val noise = setOf(
             "prime video", "netflix", "disney+", "youtube", "ver ahora",
-            "watch now", "continuar viendo", "continue watching", "gratis", "free"
+            "watch now", "continuar viendo", "continue watching", "gratis", "free",
+            "esperando companeon", "abema", "hulu", "u-next"
         )
-        return raw
+        val firstSegment = raw
             .split("·", "|", "\n", "•")
-            .map { it.trim() }
+            .map { it.substringBefore(",").trim() }
             .firstOrNull { seg ->
                 seg.length >= 2 &&
                 !seg.matches(Regex("""^\d{4}$""")) &&
                 noise.none { seg.equals(it, ignoreCase = true) }
             }
             .orEmpty()
+
+        return firstSegment.replace(Regex("""[!?.]+$"""), "").trim()
     }
 
     private fun resolveViaTmdb(
@@ -180,7 +183,7 @@ class CompanionTmdbResolver(private val cache: CompanionMatchCache) {
         val types = if (hintType.equals("series", true) || hintType.equals("tv", true)) {
             listOf("series", "movie")
         } else {
-            listOf("series", "movie")
+            listOf("movie", "series")
         }
         val encoded = URLEncoder.encode(cleanTitle, StandardCharsets.UTF_8.name())
 
