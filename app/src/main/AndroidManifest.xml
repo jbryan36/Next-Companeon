@@ -52,5 +52,13 @@
             android:exported="true"
             android:grantUriPermissions="false" />
 
+        <receiver
+            android:name=".SearchRequestReceiver"
+            android:exported="true">
+            <intent-filter>
+               <action android:name="com.next.companion.ACTION_SEARCH_TITLE" />
+            </intent-filter>
+        </receiver>
+
     </application>
 </manifest>
