@@ -5,6 +5,11 @@ import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 class CompanionAccessibilityService : AccessibilityService() {
 
@@ -14,6 +19,7 @@ class CompanionAccessibilityService : AccessibilityService() {
             private set
 
         private const val DEBOUNCE_MS = 300L
+        private const val DUPLICATE_WINDOW_MS = 2_500L
 
         private val IGNORED_PACKAGES = setOf(
             "com.netflix.ninja",
@@ -31,7 +37,7 @@ class CompanionAccessibilityService : AccessibilityService() {
             "episodios", "episodes", "más información", "more info", "buscar", "search",
             "inicio", "home", "en vivo", "live", "mi lista", "my list", "siguiente", "next",
             "stream sources", "cuenta conectada", "patrocinado", "actualizar caché",
-            "abrir ajustes de accesibilidad"
+            "abrir ajustes de accesibilidad", "cargando", "error"
         )
 
         private val NOISE_CONTAINS = listOf(
@@ -39,14 +45,24 @@ class CompanionAccessibilityService : AccessibilityService() {
             "stream sources", "cuenta conectada", "configurar", "next companion",
             "patrocinado", "videos recomendados", "explora contenido",
             "películas y programas", "temporada ", "season ", "episodio ", "episode ",
-            "ajustes de accesibilidad", "actualizar caché"
+            "ajustes de accesibilidad", "actualizar caché", "si te gusta ",
+            "nuevos lanzamientos", "noticias de último momento", "free streaming",
+            "presented by", "costo:", "fresh rating", "rotten tomatoes"
         )
 
+        private val PROVIDER_SUFFIX_REGEX = Regex(
+            """(?i),\s*(prime video|netflix|disney\+|hulu|max|hbo max|apple tv\+|crunchyroll|youtube|fast tv)\s*$"""
+        )
         private val YEAR_REGEX = Regex("""\b(19\d\d|20\d\d)\b""")
         private val DURATION_REGEX = Regex("""^\d+\s*(h|min|m|s|temp\.?).*$""", RegexOption.IGNORE_CASE)
     }
 
     private val handler = Handler(Looper.getMainLooper())
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val matchCache by lazy { CompanionMatchCache(applicationContext) }
+    private val tmdbResolver by lazy { CompanionTmdbResolver(matchCache) }
+
     private var pendingScan: Runnable? = null
     private var lastPublishedTitle: String? = null
     private var lastPublishedAt: Long = 0L
@@ -92,37 +108,66 @@ class CompanionAccessibilityService : AccessibilityService() {
         }
 
         val year = texts.firstNotNullOfOrNull { YEAR_REGEX.find(it)?.value }
-
-        val title = texts.firstOrNull { isLikelyTitle(it) }?.trim() ?: return
+        val title = texts.firstNotNullOfOrNull { sanitizeTitle(it) } ?: return
 
         val now = System.currentTimeMillis()
-        if (title.equals(lastPublishedTitle, ignoreCase = true) && (now - lastPublishedAt) < 2_500L) {
-            ScreenCacheStore.put(
-            ScreenCacheEntry(
-                title = title,
-                hintType = hintType,
-                year = year,
-                lastSeenAt = now
-               )
-            )
-            return
-        }
+        val isDuplicate = title.equals(lastPublishedTitle, ignoreCase = true) &&
+            (now - lastPublishedAt) < DUPLICATE_WINDOW_MS
 
         lastPublishedTitle = title
         lastPublishedAt = now
-        ScreenCacheStore.put(title, hintType, year)
+
+        val cached = matchCache.get(title, hintType)
+        ScreenCacheStore.put(
+            ScreenCacheEntry(
+                title = cached?.title?.ifBlank { title } ?: title,
+                hintType = hintType,
+                year = cached?.year?.ifBlank { year.orEmpty() } ?: year,
+                tmdbId = cached?.tmdbId.orEmpty(),
+                imdbId = cached?.imdbId,
+                mediaType = cached?.mediaType.orEmpty(),
+                verified = cached?.verified == true,
+                lastSeenAt = now
+            )
+        )
+
+        if (isDuplicate && cached != null) return
+
+        val apiKey = CompanionTmdbKeyProvider.resolveKey(applicationContext)
+        if (apiKey.length < 10) return
+
+        serviceScope.launch {
+            val resolved = tmdbResolver.resolve(apiKey, title, hintType, year)
+            ScreenCacheStore.put(
+                ScreenCacheEntry(
+                    title = resolved.title.ifBlank { title },
+                    hintType = hintType,
+                    year = resolved.year.ifBlank { year.orEmpty() },
+                    tmdbId = resolved.tmdbId,
+                    imdbId = resolved.imdbId,
+                    mediaType = resolved.mediaType,
+                    verified = resolved.verified,
+                    lastSeenAt = System.currentTimeMillis()
+                )
+            )
+        }
     }
 
-    private fun isLikelyTitle(candidate: String): Boolean {
-        val clean = candidate.replace('\n', ' ').replace('\r', ' ').trim()
+    private fun sanitizeTitle(candidate: String): String? {
+        var clean = candidate.replace('\n', ' ').replace('\r', ' ').replace(Regex("""\s+"""), " ").trim()
+        if (clean.length !in 2..80) return null
+
         val lower = clean.lowercase()
-        if (clean.length !in 2..75) return false
-        if (lower in NOISE_EXACT) return false
-        if (NOISE_CONTAINS.any { lower.contains(it) }) return false
-        if (lower.startsWith("http") || clean.startsWith("•")) return false
-        if (YEAR_REGEX.matches(lower)) return false
-        if (DURATION_REGEX.matches(lower)) return false
-        return true
+        if (lower in NOISE_EXACT) return null
+        if (NOISE_CONTAINS.any { lower.contains(it) }) return null
+        if (lower.startsWith("http") || clean.startsWith("•")) return null
+        if (YEAR_REGEX.matches(lower)) return null
+        if (DURATION_REGEX.matches(lower)) return null
+        if (Regex("""(?i)^(columna|column|fila|row)\s+\d+$""").matches(lower)) return null
+        if (clean.contains("costo:", ignoreCase = true) || clean.contains("¥")) return null
+
+        clean = PROVIDER_SUFFIX_REGEX.replace(clean, "").trim()
+        return clean.takeIf { it.length >= 2 }
     }
 
     private fun collectTexts(node: AccessibilityNodeInfo?, out: MutableList<String>, depth: Int) {
@@ -142,6 +187,7 @@ class CompanionAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         pendingScan?.let { handler.removeCallbacks(it) }
+        serviceScope.cancel()
         isRunning = false
         super.onDestroy()
     }
