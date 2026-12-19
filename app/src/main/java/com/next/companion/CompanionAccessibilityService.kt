@@ -21,6 +21,8 @@ class CompanionAccessibilityService : AccessibilityService() {
         private const val DEBOUNCE_MS = 300L
         private const val DUPLICATE_WINDOW_MS = 2_500L
 
+        private val PLAY_WORDS = listOf("ver ahora", "watch now", "reproducir", "play")
+        
         private val IGNORED_PACKAGES = setOf(
             "com.netflix.ninja",
             "com.amazon.amazonvideo.livingroom",
@@ -81,7 +83,37 @@ class CompanionAccessibilityService : AccessibilityService() {
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
             AccessibilityEvent.TYPE_VIEW_FOCUSED -> scheduleScan()
         }
+        if (event?.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+    val label = (event.text.joinToString(" ") + " " + event.contentDescription.orEmpty()).lowercase()
+    if (PLAY_WORDS.any { label.contains(it) }) {
+        onPlayPressed(event.packageName?.toString().orEmpty())
     }
+}
+
+private fun onPlayPressed(pkg: String) {
+    if (pkg != "com.amazon.amazonvideo.livingroom") return
+    val entry = ScreenCacheStore.getLatest(maxAgeMs = 60_000L) ?: return
+    serviceScope.launch {
+        val match = if (!entry.imdbId.isNullOrBlank()) {
+            CompanionResolvedMatch(
+                title = entry.title,
+                tmdbId = entry.tmdbId,
+                imdbId = entry.imdbId,
+                mediaType = entry.mediaType,
+                year = entry.year.orEmpty(),
+                verified = entry.verified
+            )
+        } else {
+            tmdbResolver.resolve(
+                CompanionTmdbKeyProvider.resolveKey(applicationContext),
+                entry.title, entry.hintType, entry.year
+            )
+        }
+        LaunchStreamNext.open(applicationContext, match, targetPackage = "com.amazon.amazonvideo.livingroom")
+    }
+}
+    }
+    
 
     private fun scheduleScan() {
         pendingScan?.let { handler.removeCallbacks(it) }
