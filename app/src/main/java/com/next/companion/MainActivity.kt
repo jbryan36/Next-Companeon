@@ -51,7 +51,7 @@ class MainActivity : Activity() {
         renderState()
     }
 
-        val lines = ScreenCacheStore.snapshot().map { e ->
+        val lines = ScreenCacheStore.getAll().map { e ->
     val parts = buildList {
         val type = e.mediaType.ifBlank { e.hintType.orEmpty() }
         if (type.isNotBlank()) add(type)
