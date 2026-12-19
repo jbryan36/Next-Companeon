@@ -21,6 +21,8 @@ class CompanionAccessibilityService : AccessibilityService() {
         private const val DEBOUNCE_MS = 300L
         private const val DUPLICATE_WINDOW_MS = 2_500L
 
+        private val PLAY_WORDS = listOf("ver ahora", "watch now", "reproducir", "play")
+        
         private val IGNORED_PACKAGES = setOf(
             "com.netflix.ninja",
             "com.amazon.amazonvideo.livingroom",
