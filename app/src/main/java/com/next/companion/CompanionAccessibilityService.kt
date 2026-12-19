@@ -91,12 +91,6 @@ class CompanionAccessibilityService : AccessibilityService() {
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
             AccessibilityEvent.TYPE_VIEW_FOCUSED -> scheduleScan()
         }
-        if (event?.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
-    val label = (event.text.joinToString(" ") + " " + event.contentDescription.orEmpty()).lowercase()
-    if (PLAY_WORDS.any { label.contains(it) }) {
-        onPlayPressed(event.packageName?.toString().orEmpty())
-    }
-}
  }
     
 
