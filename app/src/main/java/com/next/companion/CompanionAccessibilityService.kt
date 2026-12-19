@@ -73,7 +73,6 @@ class CompanionAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        android.util.Log.d("CompanionEvt", "type=${event?.eventType} pkg=${event?.packageName}")
         if (event?.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
             val label = (event.text.joinToString(" ") + " " +
                 event.contentDescription?.toString().orEmpty()).lowercase()
@@ -90,6 +89,12 @@ class CompanionAccessibilityService : AccessibilityService() {
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
             AccessibilityEvent.TYPE_VIEW_FOCUSED -> scheduleScan()
         }
+        if (event?.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+    val label = (event.text.joinToString(" ") + " " + event.contentDescription.orEmpty()).lowercase()
+    if (PLAY_WORDS.any { label.contains(it) }) {
+        onPlayPressed(event.packageName?.toString().orEmpty())
+    }
+}
  }
     
 
@@ -193,6 +198,34 @@ class CompanionAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() {
         isRunning = false
+    }
+
+private val PLAY_WORDS = listOf("ver ahora", "watch now", "reproducir", "play")
+
+    private fun onPlayPressed(pkg: String) {
+        if (pkg != "com.amazon.amazonvideo.livingroom") return
+        val entry = ScreenCacheStore.getLatest(maxAgeMs = 60_000L) ?: return
+        serviceScope.launch {
+            val match = if (!entry.imdbId.isNullOrBlank()) {
+                CompanionResolvedMatch(
+                    title = entry.title,
+                    tmdbId = entry.tmdbId,
+                    imdbId = entry.imdbId,
+                    mediaType = entry.mediaType,
+                    year = entry.year.orEmpty(),
+                    verified = entry.verified
+                )
+            } else {
+                tmdbResolver.resolve(
+                    CompanionTmdbKeyProvider.resolveKey(applicationContext),
+                    entry.title, entry.hintType, entry.year
+                )
+            }
+            LaunchStreamNext.open(
+                applicationContext, match,
+                targetPackage = "com.amazon.amazonvideo.livingroom"
+            )
+        }
     }
 
     override fun onDestroy() {
