@@ -75,6 +75,14 @@ class CompanionAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            val label = (event.text.joinToString(" ") + " " +
+                event.contentDescription?.toString().orEmpty()).lowercase()
+            val pkg = event.packageName?.toString().orEmpty()
+            if (PLAY_WORDS.any { label.contains(it) }) {
+                onPlayPressed(pkg)
+            }
+        }
         val pkg = event?.packageName?.toString().orEmpty()
         if (pkg.isBlank() || IGNORED_PACKAGES.any { pkg.startsWith(it) }) return
 
