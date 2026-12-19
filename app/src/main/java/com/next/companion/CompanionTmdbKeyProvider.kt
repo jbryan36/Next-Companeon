@@ -31,6 +31,9 @@ object CompanionTmdbKeyProvider {
         val cached = cachedRemoteKey
         if (cached != null && now - cachedRemoteAtMs < 60_000L) return cached
 
+        val cursor = context.contentResolver.query(uri, null, null, null, null)
+            android.util.Log.d("CompanionKey", "cursor=${cursor != null}")
+
         return try {
             val uri = Uri.parse(WATCHNEXT_CONFIG_URI)
             context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
