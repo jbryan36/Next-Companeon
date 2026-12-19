@@ -97,7 +97,14 @@ class CompanionAccessibilityService : AccessibilityService() {
 
         val now = System.currentTimeMillis()
         if (title.equals(lastPublishedTitle, ignoreCase = true) && (now - lastPublishedAt) < 2_500L) {
-            ScreenCacheStore.put(title, hintType, year)
+            ScreenCacheStore.put(
+            ScreenCacheEntry(
+                title = title,
+                hintType = hintType,
+                year = year,
+                lastSeenAt = now
+               )
+            )
             return
         }
 
