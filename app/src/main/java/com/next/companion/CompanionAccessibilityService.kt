@@ -89,30 +89,7 @@ class CompanionAccessibilityService : AccessibilityService() {
         onPlayPressed(event.packageName?.toString().orEmpty())
     }
 }
-
-private fun onPlayPressed(pkg: String) {
-    if (pkg != "com.amazon.amazonvideo.livingroom") return
-    val entry = ScreenCacheStore.getLatest(maxAgeMs = 60_000L) ?: return
-    serviceScope.launch {
-        val match = if (!entry.imdbId.isNullOrBlank()) {
-            CompanionResolvedMatch(
-                title = entry.title,
-                tmdbId = entry.tmdbId,
-                imdbId = entry.imdbId,
-                mediaType = entry.mediaType,
-                year = entry.year.orEmpty(),
-                verified = entry.verified
-            )
-        } else {
-            tmdbResolver.resolve(
-                CompanionTmdbKeyProvider.resolveKey(applicationContext),
-                entry.title, entry.hintType, entry.year
-            )
-        }
-        LaunchStreamNext.open(applicationContext, match, targetPackage = "com.amazon.amazonvideo.livingroom")
-    }
-}
-    }
+ }
     
 
     private fun scheduleScan() {
@@ -215,6 +192,34 @@ private fun onPlayPressed(pkg: String) {
 
     override fun onInterrupt() {
         isRunning = false
+    }
+
+private val PLAY_WORDS = listOf("ver ahora", "watch now", "reproducir", "play")
+
+    private fun onPlayPressed(pkg: String) {
+        if (pkg != "com.amazon.amazonvideo.livingroom") return
+        val entry = ScreenCacheStore.getLatest(maxAgeMs = 60_000L) ?: return
+        serviceScope.launch {
+            val match = if (!entry.imdbId.isNullOrBlank()) {
+                CompanionResolvedMatch(
+                    title = entry.title,
+                    tmdbId = entry.tmdbId,
+                    imdbId = entry.imdbId,
+                    mediaType = entry.mediaType,
+                    year = entry.year.orEmpty(),
+                    verified = entry.verified
+                )
+            } else {
+                tmdbResolver.resolve(
+                    CompanionTmdbKeyProvider.resolveKey(applicationContext),
+                    entry.title, entry.hintType, entry.year
+                )
+            }
+            LaunchStreamNext.open(
+                applicationContext, match,
+                targetPackage = "com.amazon.amazonvideo.livingroom"
+            )
+        }
     }
 
     override fun onDestroy() {
