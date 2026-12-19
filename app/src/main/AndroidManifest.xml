@@ -2,13 +2,20 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
      <uses-permission android:name="android.permission.INTERNET" />
-    
+     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
     <queries>
+        <!-- Resolución implícita de deep links Stremio -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="stremio" />
+        </intent>
+
         <package android:name="com.ytwatchnext.tv" />
         <provider android:authorities="com.ytwatchnext.tv.player" />
         <provider android:authorities="com.next.companion.cache" />
 
-        <!-- Stream-Next apps -->
+        <!-- Stream-Next apps (flavors) -->
         <package android:name="com.amazon.amazonvideo.livingroom" />
         <package android:name="com.netflix.ninja" />
         <package android:name="com.disney.disneyplus" />
