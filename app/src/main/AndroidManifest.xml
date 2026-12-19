@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    //package="com.next.companion"
+    
     <queries>
+        <package android:name="com.ytwatchnext.tv" />
+        <provider android:authorities="com.ytwatchnext.tv.player" />
         <provider android:authorities="com.next.companion.cache" />
+
+        <!-- Stream-Next apps -->
         <package android:name="com.amazon.amazonvideo.livingroom" />
         <package android:name="com.netflix.ninja" />
         <package android:name="com.disney.disneyplus" />
@@ -11,7 +15,6 @@
         <package android:name="jp.happyon.android" />
     </queries>
     
-
     <application
         android:allowBackup="false"
         android:label="Next Companion"
