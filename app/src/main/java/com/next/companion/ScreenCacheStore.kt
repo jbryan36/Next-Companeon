@@ -2,32 +2,26 @@ package com.next.companion
 
 data class ScreenCacheEntry(
     val title: String,
-    val hintType: String? = null, // "series", "movie" o null
+    val hintType: String? = null,
     val year: String? = null,
+    val tmdbId: String = "",
+    val imdbId: String? = null,
+    val mediaType: String = "",
+    val verified: Boolean = false,
     val lastSeenAt: Long = System.currentTimeMillis()
 )
 
 object ScreenCacheStore {
-    private const val MAX_ENTRIES = 50
+    private const val MAX_ITEMS = 25
     private val lock = Any()
-    private val entries = LinkedHashMap<String, ScreenCacheEntry>(MAX_ENTRIES, 0.75f, true)
+    private val items = ArrayDeque<ScreenCacheEntry>()
 
-    fun put(title: String, hintType: String? = null, year: String? = null) {
-        val clean = title.trim()
-        if (clean.length < 2) return
-        val key = clean.lowercase()
-
+    fun put(entry: ScreenCacheEntry) {
         synchronized(lock) {
-            val existing = entries[key]
-            entries[key] = ScreenCacheEntry(
-                title = clean,
-                hintType = hintType ?: existing?.hintType,
-                year = year ?: existing?.year,
-                lastSeenAt = System.currentTimeMillis()
-            )
-            while (entries.size > MAX_ENTRIES) {
-                val eldest = entries.keys.firstOrNull() ?: break
-                entries.remove(eldest)
+            items.removeAll { it.title.equals(entry.title, ignoreCase = true) }
+            items.addFirst(entry)
+            while (items.size > MAX_ITEMS) {
+                items.removeLast()
             }
         }
     }
@@ -35,14 +29,12 @@ object ScreenCacheStore {
     fun getLatest(maxAgeMs: Long = 20_000L): ScreenCacheEntry? {
         val now = System.currentTimeMillis()
         synchronized(lock) {
-            val latest = entries.values.maxByOrNull { it.lastSeenAt } ?: return null
-            return if (now - latest.lastSeenAt <= maxAgeMs) latest else null
+            val first = items.firstOrNull() ?: return null
+            return if (now - first.lastSeenAt <= maxAgeMs) first else null
         }
     }
 
-    fun getAll(): List<ScreenCacheEntry> {
-        synchronized(lock) {
-            return entries.values.sortedByDescending { it.lastSeenAt }
-        }
-    }
+    fun snapshot(): List<ScreenCacheEntry> = synchronized(lock) { items.toList() }
+
+    fun clear() = synchronized(lock) { items.clear() }
 }
