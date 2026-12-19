@@ -14,7 +14,7 @@ class ScreenCacheProvider : ContentProvider() {
         private const val CODE_LATEST = 1
         private const val CODE_ALL = 2
 
-        private val COLUMNS = arrayOf("title", "hint_type", "year", "last_seen_at", "tmdb_id", "imdb_id", "media_type")
+        private val COLUMNS = arrayOf("tmdb_id", "imdb_id", "media_type", "tmdb_verified", "title", "hint_type", "year", "last_seen_at")
 
         private val uriMatcher = UriMatcher(UriMatcher.NO_MATCH).apply {
             addURI(AUTHORITY, "latest", CODE_LATEST)
