@@ -34,7 +34,7 @@ object ScreenCacheStore {
         }
     }
 
-    fun ScreenCacheStore.snapshot(): List<ScreenCacheEntry> = synchronized(lock) { items.toList() }
+    fun ScreenCacheStore.getAll(): List<ScreenCacheEntry> = synchronized(lock) { items.toList() }
 
     fun clear() = synchronized(lock) { items.clear() }
 }
