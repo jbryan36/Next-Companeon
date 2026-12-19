@@ -3,6 +3,7 @@ package com.next.companion
 import android.accessibilityservice.AccessibilityService
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import kotlinx.coroutines.CoroutineScope
@@ -18,11 +19,16 @@ class CompanionAccessibilityService : AccessibilityService() {
         var isRunning: Boolean = false
             private set
 
+        private const val TAG = "CompanionSvc"
         private const val DEBOUNCE_MS = 300L
         private const val DUPLICATE_WINDOW_MS = 2_500L
+        private const val CLICK_TRIGGER_WINDOW_MS = 4_000L
+
+        // Por ahora solo Prime para pruebas; luego añades Netflix, Disney+, etc.
+        private const val PRIME_PACKAGE = "com.amazon.amazonvideo.livingroom"
 
         private val PLAY_WORDS = listOf("ver ahora", "watch now", "reproducir", "play")
-        
+
         private val IGNORED_PACKAGES = setOf(
             "com.netflix.ninja",
             "com.amazon.amazonvideo.livingroom",
@@ -39,7 +45,7 @@ class CompanionAccessibilityService : AccessibilityService() {
             "episodios", "episodes", "más información", "more info", "buscar", "search",
             "inicio", "home", "en vivo", "live", "mi lista", "my list", "siguiente", "next",
             "stream sources", "cuenta conectada", "patrocinado", "actualizar caché",
-            "abrir ajustes de accesibilidad", "cargando", "error"
+            "abrir ajustes de accesibilidad", "cargando", "error", "en espera"
         )
 
         private val NOISE_CONTAINS = listOf(
@@ -68,32 +74,55 @@ class CompanionAccessibilityService : AccessibilityService() {
     private var pendingScan: Runnable? = null
     private var lastPublishedTitle: String? = null
     private var lastPublishedAt: Long = 0L
+    private var lastLauncherFocusAt: Long = 0L
+    private var lastTriggeredImdb: String = ""
+    private var lastTriggeredAt: Long = 0L
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         isRunning = true
+        Log.d(TAG, "Servicio conectado (modo Prime)")
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        android.util.Log.d("CompanionEvt", "type=${event?.eventType} pkg=${event?.packageName}")
-        if (event?.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
-            val label = (event.text.joinToString(" ") + " " +
-                event.contentDescription?.toString().orEmpty()).lowercase()
-            val pkg = event.packageName?.toString().orEmpty()
+        val evt = event ?: return
+        val pkg = evt.packageName?.toString().orEmpty()
+        if (pkg.isBlank()) return
+
+        // 1. Disparador explícito si el botón expone texto "Ver ahora" / "Play"
+        if (evt.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            val label = (evt.text.joinToString(" ") + " " +
+                evt.contentDescription?.toString().orEmpty()).lowercase()
             if (PLAY_WORDS.any { label.contains(it) }) {
-                onPlayPressed(pkg)
+                Log.d(TAG, "Clic explícito detectado en pkg=$pkg label=$label")
+                onPlayPressed(PRIME_PACKAGE)
+                return
             }
         }
-        val pkg = event?.packageName?.toString().orEmpty()
-        if (pkg.isBlank() || IGNORED_PACKAGES.any { pkg.startsWith(it) }) return
 
-        when (event?.eventType) {
+        // 2. Respaldo: LauncherX abre el flavor de Prime tras pulsar la tarjeta
+        if (evt.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg == PRIME_PACKAGE) {
+            val sinceFocus = System.currentTimeMillis() - lastLauncherFocusAt
+            if (sinceFocus in 0..CLICK_TRIGGER_WINDOW_MS) {
+                Log.d(TAG, "Transición hacia Prime detectada (${sinceFocus}ms tras foco), disparando Stream-Next")
+                onPlayPressed(PRIME_PACKAGE)
+            }
+            return
+        }
+
+        if (IGNORED_PACKAGES.any { pkg.startsWith(it) }) return
+
+        when (evt.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
-            AccessibilityEvent.TYPE_VIEW_FOCUSED -> scheduleScan()
+            AccessibilityEvent.TYPE_VIEW_FOCUSED -> {
+                if (pkg.contains("launcherx")) {
+                    lastLauncherFocusAt = System.currentTimeMillis()
+                }
+                scheduleScan()
+            }
         }
- }
-    
+    }
 
     private fun scheduleScan() {
         pendingScan?.let { handler.removeCallbacks(it) }
@@ -165,6 +194,46 @@ class CompanionAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun onPlayPressed(targetPackage: String) {
+        val entry = ScreenCacheStore.getLatest(maxAgeMs = 60_000L) ?: run {
+            Log.w(TAG, "onPlayPressed sin entrada vigente en ScreenCacheStore")
+            return
+        }
+        if (entry.title.equals("En espera", ignoreCase = true)) return
+
+        serviceScope.launch {
+            val match = if (!entry.imdbId.isNullOrBlank()) {
+                CompanionResolvedMatch(
+                    title = entry.title,
+                    tmdbId = entry.tmdbId,
+                    imdbId = entry.imdbId,
+                    mediaType = entry.mediaType,
+                    year = entry.year.orEmpty(),
+                    verified = entry.verified
+                )
+            } else {
+                val apiKey = CompanionTmdbKeyProvider.resolveKey(applicationContext)
+                if (apiKey.length < 10) return@launch
+                tmdbResolver.resolve(apiKey, entry.title, entry.hintType, entry.year)
+            }
+
+            val imdb = match.imdbId?.trim().orEmpty()
+            if (imdb.isBlank() || imdb == "tt0438001") return@launch
+
+            val now = System.currentTimeMillis()
+            if (imdb == lastTriggeredImdb && (now - lastTriggeredAt) < DUPLICATE_WINDOW_MS) return@launch
+            lastTriggeredImdb = imdb
+            lastTriggeredAt = now
+
+            Log.d(TAG, "Lanzando Stream-Next -> pkg=$targetPackage title=${match.title} imdb=$imdb type=${match.mediaType}")
+            LaunchStreamNext.open(
+                applicationContext,
+                match,
+                targetPackage = targetPackage
+            )
+        }
+    }
+
     private fun sanitizeTitle(candidate: String): String? {
         var clean = candidate.replace('\n', ' ').replace('\r', ' ').replace(Regex("""\s+"""), " ").trim()
         if (clean.length !in 2..80) return null
@@ -195,34 +264,6 @@ class CompanionAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() {
         isRunning = false
-    }
-
-private val PLAY_WORDS = listOf("ver ahora", "watch now", "reproducir", "play")
-
-    private fun onPlayPressed(pkg: String) {
-        if (pkg != "com.amazon.amazonvideo.livingroom") return
-        val entry = ScreenCacheStore.getLatest(maxAgeMs = 60_000L) ?: return
-        serviceScope.launch {
-            val match = if (!entry.imdbId.isNullOrBlank()) {
-                CompanionResolvedMatch(
-                    title = entry.title,
-                    tmdbId = entry.tmdbId,
-                    imdbId = entry.imdbId,
-                    mediaType = entry.mediaType,
-                    year = entry.year.orEmpty(),
-                    verified = entry.verified
-                )
-            } else {
-                tmdbResolver.resolve(
-                    CompanionTmdbKeyProvider.resolveKey(applicationContext),
-                    entry.title, entry.hintType, entry.year
-                )
-            }
-            LaunchStreamNext.open(
-                applicationContext, match,
-                targetPackage = "com.amazon.amazonvideo.livingroom"
-            )
-        }
     }
 
     override fun onDestroy() {
