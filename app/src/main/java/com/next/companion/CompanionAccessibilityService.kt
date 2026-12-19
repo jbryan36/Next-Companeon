@@ -75,6 +75,7 @@ class CompanionAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        android.util.Log.d("CompanionEvt", "type=${event?.eventType} pkg=${event?.packageName}")
         if (event?.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
             val label = (event.text.joinToString(" ") + " " +
                 event.contentDescription?.toString().orEmpty()).lowercase()
