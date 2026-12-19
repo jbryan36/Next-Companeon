@@ -32,7 +32,7 @@ class SearchRequestReceiver : BroadcastReceiver() {
             try {
                 // Si guardas TMDB API key en prefs/BuildConfig, pásala aquí; si no, "" usa Cinemeta
                 val apiKey = ""
-                val resolver = CompanionTmdbResolver(CompanionMatchCache())
+                val resolver = CompanionTmdbResolver(CompanionMatchCache(context.applicationContext))
                 val match = resolver.resolve(
                     apiKey = apiKey,
                     rawTitle = rawTitle,
