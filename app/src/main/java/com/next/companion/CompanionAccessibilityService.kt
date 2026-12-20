@@ -47,8 +47,8 @@ class CompanionAccessibilityService : AccessibilityService() {
         )
 
         private val NOISE_EXACT = setOf(
-            "ver ahora", "watch now", "play", "reproducir", "temporadas", "seasons",
-            "episodios", "episodes", "más información", "more info", "buscar", "search",
+            "ver ahora", "watch now", "play", "reproducir",
+            "más información", "more info", "buscar", "search",
             "inicio", "home", "en vivo", "live", "mi lista", "my list", "siguiente", "next",
             "stream sources", "cuenta conectada", "patrocinado", "actualizar caché",
             "abrir ajustes de accesibilidad", "cargando", "error", "en espera"
@@ -58,7 +58,7 @@ class CompanionAccessibilityService : AccessibilityService() {
             "recomendaciones", "seguir mirando", "más vendidas", "tendencia",
             "stream sources", "cuenta conectada", "configurar", "next companion",
             "patrocinado", "videos recomendados", "explora contenido",
-            "películas y programas", "temporada ", "season ", "episodio ", "episode ",
+            "películas y programas",
             "ajustes de accesibilidad", "actualizar caché", "si te gusta ",
             "nuevos lanzamientos", "noticias de último momento", "free streaming",
             "presented by", "costo:", "fresh rating", "rotten tomatoes"
