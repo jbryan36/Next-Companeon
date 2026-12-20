@@ -3,6 +3,7 @@ package com.next.companion
 import android.accessibilityservice.AccessibilityService
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -23,21 +24,26 @@ class CompanionAccessibilityService : AccessibilityService() {
         private const val DEBOUNCE_MS = 300L
         private const val DUPLICATE_WINDOW_MS = 2_500L
         private const val CLICK_TRIGGER_WINDOW_MS = 4_000L
+        private const val TRIGGER_COOLDOWN_MS = 3_500L
 
-        // Por ahora solo Prime para pruebas; luego añades Netflix, Disney+, etc.
-        private const val PRIME_PACKAGE = "com.amazon.amazonvideo.livingroom"
+        private const val DEFAULT_PACKAGE = "com.amazon.amazonvideo.livingroom"
 
-        private val PLAY_WORDS = listOf("ver ahora", "watch now", "reproducir", "play")
+        val PROVIDER_PACKAGES: Map<String, String> = mapOf(
+            "com.amazon.amazonvideo.livingroom" to "Prime Video",
+            "jp.happyon.android" to "Hulu JP",
+            "com.netflix.ninja" to "Netflix",
+            "com.disney.disneyplus" to "Disney+",
+            "com.apple.atve.androidtv.appletv" to "Apple TV+",
+            "com.hulu.livingroomplus" to "Hulu"
+        )
 
-        private val IGNORED_PACKAGES = setOf(
-            "com.netflix.ninja",
-            "com.amazon.amazonvideo.livingroom",
+        private val PLAY_WORDS = listOf(
+            "ver ahora", "watch now", "reproducir", "play", "continue watching", "continuar viendo"
+        )
+
+        private val IGNORED_PACKAGES = PROVIDER_PACKAGES.keys + setOf(
             "com.streamnext.tv",
-            "com.next.companion",
-            "com.disney.disneyplus",
-            "com.apple.atve.androidtv.appletv",
-            "com.hulu.livingroomplus",
-            "jp.happyon.android"
+            "com.next.companion"
         )
 
         private val NOISE_EXACT = setOf(
@@ -75,13 +81,13 @@ class CompanionAccessibilityService : AccessibilityService() {
     private var lastPublishedTitle: String? = null
     private var lastPublishedAt: Long = 0L
     private var lastLauncherFocusAt: Long = 0L
-    private var lastTriggeredImdb: String = ""
+    private var lastTriggeredKey: String = ""
     private var lastTriggeredAt: Long = 0L
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         isRunning = true
-        Log.d(TAG, "Servicio conectado (modo Prime)")
+        Log.d(TAG, "Servicio conectado (proveedores: ${PROVIDER_PACKAGES.values.joinToString()})")
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -89,23 +95,27 @@ class CompanionAccessibilityService : AccessibilityService() {
         val pkg = evt.packageName?.toString().orEmpty()
         if (pkg.isBlank()) return
 
-        // 1. Disparador explícito si el botón expone texto "Ver ahora" / "Play"
-        if (evt.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+        val matchedProviderPkg = PROVIDER_PACKAGES.keys.firstOrNull { pkg.startsWith(it) }
+
+        // 1. Disparador explícito en cualquier app de streaming soportada
+        if (evt.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED && matchedProviderPkg != null) {
             val label = (evt.text.joinToString(" ") + " " +
                 evt.contentDescription?.toString().orEmpty()).lowercase()
             if (PLAY_WORDS.any { label.contains(it) }) {
-                Log.d(TAG, "Clic explícito detectado en pkg=$pkg label=$label")
-                onPlayPressed(PRIME_PACKAGE)
+                Log.d(TAG, "Clic explícito en ${PROVIDER_PACKAGES[matchedProviderPkg]} ($matchedProviderPkg) label=$label")
+                onPlayPressed(matchedProviderPkg)
                 return
             }
         }
 
-        // 2. Respaldo: LauncherX abre el flavor de Prime tras pulsar la tarjeta
-        if (evt.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg == PRIME_PACKAGE) {
-            val sinceFocus = System.currentTimeMillis() - lastLauncherFocusAt
-            if (sinceFocus in 0..CLICK_TRIGGER_WINDOW_MS) {
-                Log.d(TAG, "Transición hacia Prime detectada (${sinceFocus}ms tras foco), disparando Stream-Next")
-                onPlayPressed(PRIME_PACKAGE)
+        // 2. Respaldo: LauncherX abre un proveedor soportado tras pulsar la tarjeta
+        if (evt.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && matchedProviderPkg != null) {
+            val now = SystemClock.elapsedRealtime()
+            val sinceFocus = now - lastLauncherFocusAt
+            if (lastLauncherFocusAt > 0L && sinceFocus in 0..CLICK_TRIGGER_WINDOW_MS) {
+                Log.d(TAG, "Transición hacia ${PROVIDER_PACKAGES[matchedProviderPkg]} (${sinceFocus}ms tras foco)")
+                lastLauncherFocusAt = 0L
+                onPlayPressed(matchedProviderPkg)
             }
             return
         }
@@ -117,7 +127,7 @@ class CompanionAccessibilityService : AccessibilityService() {
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
             AccessibilityEvent.TYPE_VIEW_FOCUSED -> {
                 if (pkg.contains("launcherx")) {
-                    lastLauncherFocusAt = System.currentTimeMillis()
+                    lastLauncherFocusAt = SystemClock.elapsedRealtime()
                 }
                 scheduleScan()
             }
@@ -220,16 +230,22 @@ class CompanionAccessibilityService : AccessibilityService() {
             val imdb = match.imdbId?.trim().orEmpty()
             if (imdb.isBlank() || imdb == "tt0438001") return@launch
 
-            val now = System.currentTimeMillis()
-            if (imdb == lastTriggeredImdb && (now - lastTriggeredAt) < DUPLICATE_WINDOW_MS) return@launch
-            lastTriggeredImdb = imdb
+            val effectivePkg = PROVIDER_PACKAGES.keys.firstOrNull { targetPackage.startsWith(it) }
+                ?: DEFAULT_PACKAGE
+            val triggerKey = "$effectivePkg:$imdb"
+            val now = SystemClock.elapsedRealtime()
+            if (triggerKey == lastTriggeredKey && (now - lastTriggeredAt) < TRIGGER_COOLDOWN_MS) {
+                Log.d(TAG, "Disparo duplicado bloqueado para $triggerKey")
+                return@launch
+            }
+            lastTriggeredKey = triggerKey
             lastTriggeredAt = now
 
-            Log.d(TAG, "Lanzando Stream-Next -> pkg=$targetPackage title=${match.title} imdb=$imdb type=${match.mediaType}")
+            Log.d(TAG, "Lanzando Stream-Next -> pkg=$effectivePkg title=${match.title} imdb=$imdb type=${match.mediaType}")
             LaunchStreamNext.open(
                 applicationContext,
                 match,
-                targetPackage = targetPackage
+                targetPackage = effectivePkg
             )
         }
     }
