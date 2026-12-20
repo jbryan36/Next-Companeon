@@ -38,7 +38,7 @@ class CompanionAccessibilityService : AccessibilityService() {
         )
 
         private val PLAY_WORDS = listOf(
-            "ver ahora", "watch now", "reproducir", "play", "continue watching", "continuar viendo"
+            "ver ahora", "watch now", "reproducir ahora", "play now", "continue watching", "continuar viendo"
         )
 
         private val IGNORED_PACKAGES = PROVIDER_PACKAGES.keys + setOf(
