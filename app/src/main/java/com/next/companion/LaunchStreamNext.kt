@@ -40,7 +40,6 @@ object LaunchStreamNext {
             component = ComponentName(targetPackage, OVERLAY_CLASS)
             // En LaunchStreamNext, junto al stremio://
             putExtra(Intent.EXTRA_TITLE, match.title)
-            putExtra(Intent.EXTRA_STREAM_TITLE, currentTitle)
             putExtra(Intent.EXTRA_YEAR, match.year)
             putExtra(Intent.EXTRA_TMDB_ID, match.tmdbId)
             putExtra(Intent.EXTRA_MEDIA_TYPE, match.mediaType)
