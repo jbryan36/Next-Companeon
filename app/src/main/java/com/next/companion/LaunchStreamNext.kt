@@ -40,10 +40,10 @@ object LaunchStreamNext {
             component = ComponentName(targetPackage, OVERLAY_CLASS)
             // En LaunchStreamNext, junto al stremio://
             putExtra(Intent.EXTRA_TITLE, match.title)
-            putExtra(intent.EXTRA_STREAM_TITLE, currentTitle)
-            putExtra(intent.EXTRA_YEAR, match.year)
-            putExtra(intent.EXTRA_TMDB_ID, match.tmdbId)
-            putExtra(intent.EXTRA_MEDIA_TYPE, match.mediaType)
+            putExtra(Intent.EXTRA_STREAM_TITLE, currentTitle)
+            putExtra(Intent.EXTRA_YEAR, match.year)
+            putExtra(Intent.EXTRA_TMDB_ID, match.tmdbId)
+            putExtra(Intent.EXTRA_MEDIA_TYPE, match.mediaType)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
 
