@@ -47,11 +47,12 @@ class CompanionAccessibilityService : AccessibilityService() {
         )
 
         private val NOISE_EXACT = setOf(
-            "ver ahora", "watch now", "play", "reproducir", "temporadas", "seasons",
+            "ver ahora", "watch now", "play", "reproducir", "temporadas", "temp", "seasons",
             "episodios", "episodes", "más información", "more info", "buscar", "search",
             "inicio", "home", "en vivo", "live", "mi lista", "my list", "siguiente", "next",
             "stream sources", "cuenta conectada", "patrocinado", "actualizar caché",
-            "abrir ajustes de accesibilidad", "cargando", "error", "en espera"
+            "abrir ajustes de accesibilidad", "cargando", "error", "en espera", "times gone by",
+            "abema", "tus apps"
         )
 
         private val NOISE_CONTAINS = listOf(
