@@ -62,7 +62,7 @@ class CompanionAccessibilityService : AccessibilityService() {
             "películas y programas", "temporada ", "season ", "episodio ", "episode ",
             "ajustes de accesibilidad", "actualizar caché", "si te gusta ",
             "nuevos lanzamientos", "noticias de último momento", "free streaming",
-            "presented by", "costo:", "fresh rating", "rotten tomatoes"
+            "presented by", "costo:", "fresh rating", "rotten tomatoes", "times gone by"
         )
 
         private val PROVIDER_SUFFIX_REGEX = Regex(
