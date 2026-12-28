@@ -1,0 +1,68 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Fondo oscuro tipo Google TV -->
+    <path
+        android:fillColor="#0B0D10"
+        android:pathData="M24,10 L84,10 A14,14 0 0 1 98,24 L98,84 A14,14 0 0 1 84,98 L24,98 A14,14 0 0 1 10,84 L10,24 A14,14 0 0 1 24,10 Z" />
+
+    <!-- Marco de pantalla TV -->
+    <path
+        android:strokeColor="#1F2430"
+        android:strokeWidth="6"
+        android:strokeLineJoin="round"
+        android:pathData="M26,30 L82,30 A6,6 0 0 1 88,36 L88,68 A6,6 0 0 1 82,74 L26,74 A6,6 0 0 1 20,68 L20,36 A6,6 0 0 1 26,30 Z" />
+
+    <!-- Tarjeta 1 del launcher (película) -->
+    <path
+        android:fillColor="#2A0D10"
+        android:pathData="M28,38 L48,38 A4,4 0 0 1 52,42 L52,62 A4,4 0 0 1 48,66 L28,66 A4,4 0 0 1 24,62 L24,42 A4,4 0 0 1 28,38 Z" />
+    <path
+        android:fillColor="#FF1A1A"
+        android:pathData="M34,48 L34,56 L41,52 Z" />
+
+    <!-- Tarjeta 2 del launcher (serie) -->
+    <path
+        android:fillColor="#16202C"
+        android:pathData="M58,38 L78,38 A4,4 0 0 1 82,42 L82,66 L54,66 L54,42 A4,4 0 0 1 58,38 Z" />
+    <path
+        android:strokeColor="#9CA3AF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:pathData="M60,48 L76,48 M60,54 L72,54" />
+
+    <!-- Línea de escaneo del launcher -->
+    <path
+        android:strokeColor="#2EE59D"
+        android:strokeWidth="2.5"
+        android:strokeLineCap="round"
+        android:pathData="M24,70 L84,70" />
+
+    <!-- Lupa de matching (esquina inferior derecha) -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:pathData="M68,76 A11,11 0 1 1 68,98 A11,11 0 1 1 68,76 Z" />
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:pathData="M76,94 L84,102" />
+
+    <!-- Chip "tt" dentro de la lupa (ID resuelto) -->
+    <path
+        android:fillColor="#FBBF24"
+        android:pathData="M64,84 A6,6 0 0 1 64,94 A6,6 0 0 1 64,84 Z" />
+    <path
+        android:fillColor="#0B0D10"
+        android:pathData="M62,88 L62,86 L68,86 L68,88 L66,88 L66,94 L64,94 L64,88 Z" />
+
+    <!-- Punto de estado / match OK -->
+    <path
+        android:fillColor="#2EE59D"
+        android:pathData="M84,24 A3,3 0 1 1 84,30 A3,3 0 1 1 84,24 Z" />
+</vector>
